@@ -29,7 +29,12 @@ const uint32_t draw_rule_start_x = 10;
 const uint32_t draw_rule_start_y = 10;
 const uint32_t draw_rule_spacing = 15;
 const uint32_t draw_rule_size = draw_rule_spacing - 1;
-const uint32_t draw_rule_inner_size = draw_rule_size - 3;
+
+// pause botton
+const uint32_t pause_botton_x = draw_rule_start_x + draw_rule_spacing * 9;
+const uint32_t pause_botton_y = draw_rule_start_y;
+const uint32_t pause_botton_size = draw_rule_spacing * 2;
+const uint32_t pause_botton_inner_size = pause_botton_size - 3;
 
 // botton sizes
 const uint32_t botton_size_x = 42;
@@ -94,6 +99,7 @@ int main(int argc, char **argv) {
     if (world == NULL || neighbors == NULL) goto cleanup;
 
     // init window
+    uint32_t pause = 0;
     uint32_t frame_cnt = 0;
     InitWindow(screen_width, screen_height, "game of life");
     Image image = GenImageColor(image_width, image_height, RAYWHITE);
@@ -107,8 +113,10 @@ int main(int argc, char **argv) {
 
     while (!WindowShouldClose()) {
         // get next gen
-        if (frame_cnt == frames_pre_gen) {
+        if (!pause && frame_cnt == frames_pre_gen) {
             alive_cell_cnt = get_next_gen(world_height, world_width, world);
+        }
+        if (frame_cnt > frames_pre_gen) {
             frame_cnt = 0;
         }
 
@@ -130,12 +138,23 @@ int main(int argc, char **argv) {
             }
         }
 
-        // update rules
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (mouse_in_cell >= 0)) {
+        // check mouse in pause botton
+        if ((mouse.x >= pause_botton_x) && (mouse.x <= pause_botton_x + pause_botton_size) &&
+            (mouse.y >= pause_botton_y) && (mouse.y <= pause_botton_y + pause_botton_size)
+        ) {
+            mouse_in_cell = 18;
+        }
+
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (mouse_in_cell == 18)) {
+            // pause when needed
+            pause = pause ? 0 : 1;
+        } else if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (mouse_in_cell >= 0)) {
+            // update rules
             rule[mouse_in_cell / 9][mouse_in_cell % 9] ^= 1;
         }
 
-        /*** begain drawing ***/
+
+        // begain drawing
         BeginDrawing();
         ClearBackground(RAYWHITE);
         DrawTexture(texture, 0, screen_height - image_height, WHITE);
@@ -172,6 +191,37 @@ int main(int argc, char **argv) {
                     }, 3, RED
                 );
             }
+        }
+
+        // draw pause botton
+        if (!pause) {
+            DrawRectangleLines(
+                pause_botton_x,
+                pause_botton_y,
+                pause_botton_size,
+                pause_botton_size,
+                GRAY
+            );
+        } else {
+            DrawRectangle(
+                pause_botton_x,
+                pause_botton_y,
+                pause_botton_size,
+                pause_botton_size,
+                BLACK
+            );
+        };
+
+        // highlight pause botton when hover on it
+        if (mouse_in_cell == 18) {
+            DrawRectangleLinesEx(
+                (Rectangle) {
+                    pause_botton_x - 2.0f,
+                    pause_botton_y - 2.0f,
+                    pause_botton_size + 4.0f,
+                    pause_botton_size + 4.0f,
+                }, 3, RED
+            );
         }
 
         display_gen(&image, world_height, world_width, world);
@@ -225,7 +275,7 @@ Color color_from_hue(float h) {
 int init_colors(Color colors[20]) {
     colors[0] = (Color) { .r = 0, .g = 0, .b = 0, .a = 255 };
     for (int i = 1; i < 20; i++) {
-        float hue = (float) (i - 1) / 19.0f; 
+        float hue = (float) (i - 1) / 25.0f; 
         colors[i] = color_from_hue(hue);
     }
     return 0;
