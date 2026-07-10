@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <inttypes.h>
@@ -22,8 +23,6 @@ const uint32_t screen_width = 800;
 const uint32_t screen_height = 450;
 const uint32_t image_width = 800;
 const uint32_t image_height = image_width / 2;
-const uint32_t cell_start_offset_x = 30;
-const uint32_t cell_start_offset_y = 30;
 
 // rule bottons
 const uint32_t draw_rule_start_x = 10;
@@ -37,13 +36,22 @@ const uint32_t botton_size_x = 42;
 const uint32_t botton_size_y = 42;
 
 // game of life
-uint32_t frames_pre_gen = 1;
-size_t world_width  = 40;
-size_t world_height = 40;
+const uint32_t frames_pre_gen = 1;
+const size_t world_width  = 40;
+const size_t world_height = 40;
 uint32_t rule[2][9] = {
     {0,   0, 0, 1, 0,   0, 0, 0, 0}, // cell is dead (Born)
     {0,   0, 1, 1, 0,   0, 0, 0, 0}  // cell is alive (Survive)
 };
+
+// cell params
+const uint32_t dim_x = (screen_width - draw_rule_start_x - draw_rule_spacing * 2) / world_width;
+const uint32_t dim_y = (screen_height - draw_rule_start_y - draw_rule_spacing * 2) / world_height;
+const uint32_t cell_start_x = 0 + draw_rule_start_x;
+const uint32_t cell_start_y = 0 + draw_rule_start_y + draw_rule_spacing * 2;
+const uint32_t cell_size = (dim_x <= dim_y) ? dim_x : dim_y;
+// init colors
+Color colors[20];
 
 /*
  * 0 1 2
@@ -60,6 +68,8 @@ typedef struct cell {
 } Cell;
 
 
+Color color_from_hue(float h);
+int init_colors(Color colors[20]);
 int display_gen(Image *image, size_t row, size_t col, Cell world[*][*]);
 int init_world_random_bit(size_t row, size_t col, Cell world[*][*]);
 int init_world_random_int(size_t row, size_t col, Cell world[row][col], double density);
@@ -71,6 +81,9 @@ int apply_world(size_t row, size_t col, Cell world[*][*]);
 int main(int argc, char **argv) {
     assert(world_width > 2);
     assert(world_height > 2);
+
+    // init colors
+    init_colors(colors);
 
     // init arr[height][width]
     int alive_cell_cnt;
@@ -184,6 +197,40 @@ cleanup:
     return 1;
 }
 
+Color color_from_hue(float h) {
+    Color c;
+    c.a = 255;
+    
+    float r, g, b;
+    int i = (int) floorf(h * 6);
+    float f = h * 6 - i;
+    float q = 1 - f;
+    float t = f;
+
+    switch (i % 6) {
+        case 0: r = 1; g = t; b = 0; break;
+        case 1: r = q; g = 1; b = 0; break;
+        case 2: r = 0; g = 1; b = t; break;
+        case 3: r = 0; g = q; b = 1; break;
+        case 4: r = t; g = 0; b = 1; break;
+        case 5: r = 1; g = 0; b = q; break;
+    }
+
+    c.r = (unsigned char) (r * 255);
+    c.g = (unsigned char) (g * 255);
+    c.b = (unsigned char) (b * 255);
+    return c;
+}
+
+int init_colors(Color colors[20]) {
+    colors[0] = (Color) { .r = 0, .g = 0, .b = 0, .a = 255 };
+    for (int i = 1; i < 20; i++) {
+        float hue = (float) (i - 1) / 19.0f; 
+        colors[i] = color_from_hue(hue);
+    }
+    return 0;
+}
+
 int init_world_random_bit(size_t row, size_t col, Cell world[row][col]){
     pcg128_t seed_buff;
     pcg64_random_t pcg64_state;
@@ -235,15 +282,17 @@ int init_world_random_int(size_t row, size_t col, Cell world[row][col], double d
 int display_gen(Image *image, size_t row, size_t col, Cell world[row][col]) {
     for (size_t i = 0; i < row; i++) {
         for (size_t j = 0; j < col; j++) {
-            ImageDrawPixel(
-                image,
-                cell_start_offset_x + i,
-                cell_start_offset_y + j,
-                world[i][j].state ? BLACK : RAYWHITE
+            const uint32_t lz = __builtin_clz(world[i][j].state);
+            DrawRectangle(
+                cell_start_x + cell_size * i,
+                cell_start_y + cell_size * j,
+                cell_size,
+                cell_size,
+                world[i][j].state ? colors[(lz >= 20) ? 0 : 20 - lz] : RAYWHITE
             );
-            printf("%s", world[i][j].state ? CELL_ALIVE : CELL_DEAD);
+            // printf("%s", world[i][j].state ? CELL_ALIVE : CELL_DEAD);
         }
-        printf("\n");
+        // printf("\n");
     }
     return 0;
 }
