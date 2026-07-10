@@ -9,7 +9,7 @@
 #include "raylib.h"
 
 // use `bear -- make` to generates `compile_commands.json` so clangd will be happy
-// clang game_of_life.c -O3 -I../external/pcgrandom/include ../external/pcgrandom/lib/libpcg_random.a -I../external/raylib/include ../external/raylib/lib/libraylib.a -o ../bin/game_of_life
+// clang game_of_life.c -O3 -I../external/pcgrandom/include -L../external/pcgrandom/lib/ -lpcg_random -I../external/raylib/include -L../external/raylib/lib -lraylib -lm -lpthread -ldl -lrt -lX11 -o ../bin/game_of_life
 // NOTE: must run on wsl natively, do not run in MobaXterm, if already started MobaXterm before, must restart WSL
 
 #define CELL_ALIVE "██"
@@ -17,6 +17,27 @@
 #define DELAY 0
 #define EOT 100
 
+// window constants
+const uint32_t screen_width = 800;
+const uint32_t screen_height = 450;
+const uint32_t image_width = 800;
+const uint32_t image_height = image_width / 2;
+const uint32_t cell_start_offset_x = 30;
+const uint32_t cell_start_offset_y = 30;
+
+// rule bottons
+const uint32_t draw_rule_start_x = 10;
+const uint32_t draw_rule_start_y = 10;
+const uint32_t draw_rule_spacing = 15;
+const uint32_t draw_rule_size = draw_rule_spacing - 1;
+const uint32_t draw_rule_inner_size = draw_rule_size - 3;
+
+// botton sizes
+const uint32_t botton_size_x = 42;
+const uint32_t botton_size_y = 42;
+
+// game of life
+uint32_t frames_pre_gen = 1;
 size_t world_width  = 40;
 size_t world_height = 40;
 uint32_t rule[2][9] = {
@@ -39,7 +60,7 @@ typedef struct cell {
 } Cell;
 
 
-int display_gen(size_t row, size_t col, Cell world[*][*]);
+int display_gen(Image *image, size_t row, size_t col, Cell world[*][*]);
 int init_world_random_bit(size_t row, size_t col, Cell world[*][*]);
 int init_world_random_int(size_t row, size_t col, Cell world[row][col], double density);
 int get_next_gen(size_t row, size_t col, Cell world[*][*]);
@@ -59,23 +80,104 @@ int main(int argc, char **argv) {
     neighbors = calloc(world_height, sizeof(*neighbors));
     if (world == NULL || neighbors == NULL) goto cleanup;
 
+    // init window
+    uint32_t frame_cnt = 0;
+    InitWindow(screen_width, screen_height, "game of life");
+    Image image = GenImageColor(image_width, image_height, RAYWHITE);
+    Texture2D texture = LoadTextureFromImage(image);
+    SetTargetFPS(60);
 
     alive_cell_cnt = init_world_random_int(world_height, world_width, world, 0.2);
-    printf("\nGen:%16d\tCnt:%16d\n", 0, alive_cell_cnt);
-    display_gen(world_height, world_width, world);
+    //printf("\nGen:%16d\tCnt:%16d\n", 0, alive_cell_cnt);
+    if (!WindowShouldClose()) goto entry_point;
+    // display_gen(&image, world_height, world_width, world);
 
-    for (int gen = 0; gen < EOT; gen++) {
-        alive_cell_cnt = get_next_gen(world_height, world_width, world);
-        printf("\nGen:%16d\tCnt:%16d\n", gen + 1, alive_cell_cnt);
-        display_gen(world_height, world_width, world);
+    while (!WindowShouldClose()) {
+        // get next gen
+        if (frame_cnt == frames_pre_gen) {
+            alive_cell_cnt = get_next_gen(world_height, world_width, world);
+            frame_cnt = 0;
+        }
+
+        entry_point:
+
+        // handle mouse
+        const Vector2 mouse = GetMousePosition();
+        int32_t mouse_in_cell = -1;  // -1: outside any botton;  0-8: B0-8;  9-17: S0-8
+
+        // check mouse in rule cells
+        for (int32_t i = 0; i < 18; i++) {
+            const uint32_t cell_x = draw_rule_start_x + draw_rule_spacing * (i % 9);
+            const uint32_t cell_y = draw_rule_start_y + draw_rule_spacing * (i < 9 ? 0 : 1);
+            if ((mouse.x >= cell_x) && (mouse.x <= cell_x + draw_rule_size) &&
+                (mouse.y >= cell_y) && (mouse.y <= cell_y + draw_rule_size)
+            ) {
+                mouse_in_cell = i;
+                break;
+            }
+        }
+
+        // update rules
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (mouse_in_cell >= 0)) {
+            rule[mouse_in_cell / 9][mouse_in_cell % 9] ^= 1;
+        }
+
+        /*** begain drawing ***/
+        BeginDrawing();
+        ClearBackground(RAYWHITE);
+        DrawTexture(texture, 0, screen_height - image_height, WHITE);
+
+        // draw rules
+        for (int32_t i = 0; i < 18; i++) {
+            DrawRectangleLines(
+                draw_rule_start_x + draw_rule_spacing * (i % 9),
+                draw_rule_start_y + draw_rule_spacing * (i < 9 ? 0 : 1),
+                draw_rule_size,
+                draw_rule_size,
+                GRAY
+            );
+            
+            // draw selected rule
+            if (rule[i / 9][i % 9]) {
+                DrawRectangle(
+                    draw_rule_start_x + draw_rule_spacing * (i % 9),
+                    draw_rule_start_y + draw_rule_spacing * (i < 9 ? 0 : 1),
+                    draw_rule_size,
+                    draw_rule_size,
+                    BLACK
+                );
+            }
+
+            // highlight rule cell when mouse hover on it
+            if (mouse_in_cell == i) {
+                DrawRectangleLinesEx(
+                    (Rectangle) {
+                        draw_rule_start_x + draw_rule_spacing * (i % 9) - 2.0f,
+                        draw_rule_start_y + draw_rule_spacing * (i < 9 ? 0 : 1) - 2.0f,
+                        draw_rule_size + 4.0f,
+                        draw_rule_size + 4.0f,
+                    }, 3, RED
+                );
+            }
+        }
+
+        display_gen(&image, world_height, world_width, world);
+        EndDrawing();
+        frame_cnt++;
     }
 
+    UnloadImage(image);
+    UnloadTexture(texture);
+    CloseWindow();
     free(world);
     free(neighbors);
 
     return 0;
 
 cleanup:
+    UnloadImage(image);
+    UnloadTexture(texture);
+    CloseWindow();
     free(neighbors);
     free(world);
 
@@ -130,9 +232,15 @@ int init_world_random_int(size_t row, size_t col, Cell world[row][col], double d
     return alive_cell_count;
 }
 
-int display_gen(size_t row, size_t col, Cell world[row][col]) {
+int display_gen(Image *image, size_t row, size_t col, Cell world[row][col]) {
     for (size_t i = 0; i < row; i++) {
         for (size_t j = 0; j < col; j++) {
+            ImageDrawPixel(
+                image,
+                cell_start_offset_x + i,
+                cell_start_offset_y + j,
+                world[i][j].state ? BLACK : RAYWHITE
+            );
             printf("%s", world[i][j].state ? CELL_ALIVE : CELL_DEAD);
         }
         printf("\n");

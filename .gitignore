@@ -11,3 +11,10 @@ wheels/
 
 # output
 bin/
+
+# test file
+src/cell_machine_example.c
+src/input_mouse_example.c
+src/raylib_test.c
+
+res/
